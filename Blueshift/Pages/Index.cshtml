@@ -6,5 +6,24 @@
 
 <div class="text-center">
     <h1 class="display-4">Welcome</h1>
+    <table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Amount</th>
+            <th>Date</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var sale in Model.Sales)
+        {
+            <tr>
+                <td>@sale.Customer</td>
+                <td>@sale.Volume</td>
+                <td>@sale.Date</td>
+            </tr>
+        }
+    </tbody>
+</table>
     <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
 </div>
