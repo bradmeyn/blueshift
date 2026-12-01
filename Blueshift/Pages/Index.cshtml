@@ -1,29 +1,357 @@
 ﻿@page
 @model IndexModel
+@using Blueshift.Models
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Sales volume";
+
+    const string dateFormat = "d MMM yyyy";
+
+    // "Customer A", "Customer A and Customer B", "40146, 41136 and 43361"
+    static string JoinNames(IReadOnlyList<string> names) =>
+        names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
+
+    var selection = new List<string>
+    {
+        Model.SelectedCustomers.Count == 0 ? "all customers" : JoinNames(Model.SelectedCustomers),
+        Model.SelectedProducts.Count switch
+        {
+            0 => "all products",
+            1 => $"product {Model.SelectedProducts[0]}",
+            _ => $"products {JoinNames(Model.SelectedProducts)}",
+        },
+        Model.Year?.ToString() ?? "all years",
+    };
+
+    if (Model.From is { } from && Model.To is { } to)
+    {
+        selection.Add($"{from.ToString(dateFormat)} to {to.ToString(dateFormat)}");
+    }
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <table>
-    <thead>
-        <tr>
-            <th>Name</th>
-            <th>Amount</th>
-            <th>Date</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var sale in Model.Sales)
-        {
-            <tr>
-                <td>@sale.Customer</td>
-                <td>@sale.Volume</td>
-                <td>@sale.Date</td>
-            </tr>
-        }
-    </tbody>
-</table>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<section class="page-intro">
+    <h1>Sales volume</h1>
+    <p class="selection">Showing @string.Join(", ", selection)</p>
+</section>
+
+@* Dropdowns and date pickers apply as soon as they change; checkboxes wait for their panel's Apply button. *@
+<form method="get" class="filters" id="filters" onchange="if (event.target.type !== 'checkbox') this.submit()">
+    <partial name="_MultiSelect" model="Model.CustomerFilter" />
+    <partial name="_MultiSelect" model="Model.ProductFilter" />
+
+    <label class="field">
+        <span>Year</span>
+        <select name="year">
+            <option value="">All years</option>
+            @foreach (var y in Model.YearOptions)
+            {
+                <option value="@y" selected="@(y == Model.Year)">@y</option>
+            }
+        </select>
+    </label>
+
+    <label class="field">
+        <span>Date range</span>
+        <select name="range">
+            <option value="">All dates</option>
+            @foreach (var (value, label) in DateRange.Presets)
+            {
+                <option value="@value" selected="@(value == Model.Range)">@label</option>
+            }
+            <option value="@DateRange.Custom" selected="@Model.IsCustomRange">Custom range</option>
+        </select>
+    </label>
+
+    @if (Model.IsCustomRange)
+    {
+        <label class="field">
+            <span>From</span>
+            <input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")"
+                   min="@Model.EarliestDate?.ToString("yyyy-MM-dd")" max="@Model.LatestDate?.ToString("yyyy-MM-dd")" />
+        </label>
+        <label class="field">
+            <span>To</span>
+            <input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")"
+                   min="@Model.EarliestDate?.ToString("yyyy-MM-dd")" max="@Model.LatestDate?.ToString("yyyy-MM-dd")" />
+        </label>
+    }
+
+    <input type="hidden" name="view" id="view-input" value="@(Model.ShowTable ? "table" : "chart")" />
+
+    @if (Model.HasFilters)
+    {
+        <a class="clear" asp-page="/Index" asp-route-view="@(Model.ShowTable ? "table" : null)">Clear filters</a>
+    }
+
+    <noscript><button type="submit">Apply</button></noscript>
+
+    @if (DateRange.IsPreset(Model.Range) && Model.LatestDate is { } latest)
+    {
+        <p class="range-note">Quick ranges count back from the latest sale in this selection, @latest.ToString(dateFormat).</p>
+    }
+</form>
+
+<dl class="figures">
+    <div>
+        <dt>Total volume</dt>
+        <dd>@Model.TotalVolume.ToString("N0")</dd>
+    </div>
+    <div>
+        <dt>Net sales</dt>
+        <dd>@Model.TotalNetSales.ToString("C0")</dd>
+    </div>
+    <div>
+        <dt>Average price per unit</dt>
+        <dd>@(Model.AveragePrice?.ToString("C2") ?? "–")</dd>
+    </div>
+    <div>
+        <dt>Trading days</dt>
+        <dd>@Model.Days.Count.ToString("N0")</dd>
+    </div>
+</dl>
+
+<section class="panel" aria-labelledby="panel-title">
+    <header class="panel-head">
+        <h2 id="panel-title">Daily volume</h2>
+        <div class="toggle" role="group" aria-label="Display as">
+            <button type="button" data-view="chart" aria-pressed="@(Model.ShowTable ? "false" : "true")">Chart</button>
+            <button type="button" data-view="table" aria-pressed="@(Model.ShowTable ? "true" : "false")">Table</button>
+        </div>
+    </header>
+
+    @if (Model.Days.Count == 0)
+    {
+        <p class="empty">No sales match these filters. Choose a different customer, product or year, or clear the filters.</p>
+    }
+    else
+    {
+        <div class="view" id="chart-view" hidden="@Model.ShowTable">
+            <div class="chart-wrap">
+                <canvas id="sales-chart" role="img" aria-label="Line chart of daily sales volume over time"></canvas>
+                <div class="chart-tooltip" id="chart-tooltip" aria-hidden="true" hidden>
+                    <p class="tooltip-date"></p>
+                    <dl>
+                        <div><dt>Volume</dt><dd data-field="volume"></dd></div>
+                        <div><dt>Net sales</dt><dd data-field="sales"></dd></div>
+                        <div><dt>Price per unit</dt><dd data-field="price"></dd></div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="view" id="table-view" hidden="@(!Model.ShowTable)">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col" class="num">Volume</th>
+                            <th scope="col" class="num">Net sales</th>
+                            <th scope="col" class="num">Price per unit</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var day in Enumerable.Reverse(Model.Days))
+                        {
+                            <tr>
+                                <td>@day.Date.ToString("d MMM yyyy")</td>
+                                <td class="num">@day.Volume.ToString("N0")</td>
+                                <td class="num">@day.NetSales.ToString("C2")</td>
+                                <td class="num">@(day.Volume > 0 ? (day.NetSales / day.Volume).ToString("C2") : "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</section>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        (() => {
+            const days = @Json.Serialize(Model.Days);
+            const canvas = document.getElementById('sales-chart');
+            const viewInput = document.getElementById('view-input');
+            const views = { chart: document.getElementById('chart-view'), table: document.getElementById('table-view') };
+            const buttons = document.querySelectorAll('.toggle button');
+
+            const css = getComputedStyle(document.documentElement);
+            const token = name => css.getPropertyValue(name).trim();
+            const number = new Intl.NumberFormat('en-AU', { maximumFractionDigits: 0 });
+            const dollars = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 });
+            const cents = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', currencyDisplay: 'narrowSymbol' });
+            const longDate = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+            const monthYear = new Intl.DateTimeFormat('en-AU', { month: 'short', year: 'numeric' });
+            const toDate = iso => new Date(iso + 'T00:00:00');
+
+            let chart = null;
+
+            // HTML tooltip: larger and easier to read than Chart.js's canvas-drawn one.
+            const tip = document.getElementById('chart-tooltip');
+            const tipField = name => tip.querySelector(`[data-field="${name}"]`);
+
+            function renderTooltip({ chart: c, tooltip: t }) {
+                if (!t.opacity || !t.dataPoints?.length) {
+                    tip.hidden = true;
+                    return;
+                }
+
+                const day = days[t.dataPoints[0].dataIndex];
+                tip.querySelector('.tooltip-date').textContent = longDate.format(toDate(day.date));
+                tipField('volume').textContent = `${number.format(day.volume)} units`;
+                tipField('sales').textContent = dollars.format(day.netSales);
+                tipField('price').textContent = day.volume > 0 ? cents.format(day.netSales / day.volume) : '–';
+                tip.hidden = false;
+
+                // Sit beside the hovered day; flip to the left side near the right edge.
+                const gap = 14;
+                const left = t.caretX + gap + tip.offsetWidth > c.width
+                    ? t.caretX - gap - tip.offsetWidth
+                    : t.caretX + gap;
+                tip.style.left = `${Math.max(0, left)}px`;
+                tip.style.top = `${c.chartArea.top}px`;
+            }
+
+            // Vertical hairline that follows the hovered day.
+            const crosshair = {
+                id: 'crosshair',
+                afterDatasetsDraw(c) {
+                    const active = c.tooltip?.getActiveElements?.() ?? [];
+                    if (!active.length) return;
+                    const x = active[0].element.x;
+                    const { top, bottom } = c.chartArea;
+                    const ctx = c.ctx;
+                    ctx.save();
+                    ctx.strokeStyle = token('--rule-strong');
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(x, top);
+                    ctx.lineTo(x, bottom);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            };
+
+            function drawChart() {
+                if (chart || !canvas || !days.length) return;
+
+                chart = new Chart(canvas, {
+                    type: 'line',
+                    data: {
+                        labels: days.map(d => d.date),
+                        datasets: [{
+                            label: 'Volume',
+                            data: days.map(d => d.volume),
+                            borderColor: token('--series'),
+                            backgroundColor: token('--series-fill'),
+                            fill: 'origin',
+                            borderWidth: 1.5,
+                            pointRadius: 0,
+                            pointHoverRadius: 4,
+                            pointHoverBackgroundColor: token('--series'),
+                            pointHoverBorderColor: token('--surface'),
+                            pointHoverBorderWidth: 2,
+                            tension: 0
+                        }]
+                    },
+                    options: {
+                        maintainAspectRatio: false,
+                        animation: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                enabled: false,
+                                external: renderTooltip
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { display: false },
+                                border: { color: token('--rule-strong') },
+                                ticks: {
+                                    color: token('--muted'),
+                                    font: { family: "'Source Sans 3', sans-serif", size: 12 },
+                                    maxRotation: 0,
+                                    autoSkip: true,
+                                    maxTicksLimit: window.innerWidth < 640 ? 4 : 8,
+                                    callback(value) { return monthYear.format(toDate(this.getLabelForValue(value))); }
+                                },
+                                title: { display: true, text: 'Date', color: token('--muted'), font: { family: "'Source Sans 3', sans-serif", size: 12 } }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                grid: { color: token('--rule') },
+                                border: { display: false },
+                                ticks: {
+                                    color: token('--muted'),
+                                    font: { family: "'Source Sans 3', sans-serif", size: 12 },
+                                    callback: v => number.format(v)
+                                },
+                                title: { display: true, text: 'Volume (units)', color: token('--muted'), font: { family: "'Source Sans 3', sans-serif", size: 12 } }
+                            }
+                        }
+                    },
+                    plugins: [crosshair]
+                });
+            }
+
+            function show(view) {
+                for (const [name, el] of Object.entries(views)) {
+                    if (el) el.hidden = name !== view;
+                }
+                buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+                viewInput.value = view;
+
+                // Keep the choice in the URL so filter changes and refreshes remember it.
+                const url = new URL(location.href);
+                if (view === 'chart') url.searchParams.delete('view'); else url.searchParams.set('view', view);
+                history.replaceState(null, '', url);
+
+                if (view === 'chart') drawChart();
+            }
+
+            buttons.forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+
+            // Checkbox dropdowns: one open at a time; closing without Apply undoes unapplied ticks.
+            const multis = [...document.querySelectorAll('[data-multi]')];
+            const boxes = m => [...m.querySelectorAll('input[type="checkbox"]')];
+
+            multis.forEach(m => {
+                let applied = [];
+                m.addEventListener('toggle', () => {
+                    if (m.open) {
+                        multis.filter(other => other !== m).forEach(other => other.open = false);
+                        applied = boxes(m).map(b => b.checked);
+                    } else {
+                        boxes(m).forEach((b, i) => b.checked = applied[i]);
+                    }
+                });
+                m.querySelector('[data-clear]').addEventListener('click', () => boxes(m).forEach(b => b.checked = false));
+            });
+
+            // Keep URLs short: drop empty filters (and the default chart view) when the form submits.
+            document.getElementById('filters').addEventListener('formdata', e => {
+                for (const [key, value] of [...e.formData]) {
+                    if (value === '' || (key === 'view' && value === 'chart')) e.formData.delete(key);
+                }
+            });
+
+            document.addEventListener('click', e => {
+                multis.forEach(m => { if (m.open && !m.contains(e.target)) m.open = false; });
+            });
+            document.addEventListener('keydown', e => {
+                if (e.key !== 'Escape') return;
+                const open = multis.find(m => m.open);
+                if (open) { open.open = false; open.querySelector('summary').focus(); }
+            });
+
+            // Canvas text can't swap fonts after drawing, so wait for the web fonts first.
+            Chart.defaults.font.family = "'Source Sans 3', sans-serif";
+            document.fonts.ready.then(() => {
+                if (viewInput.value === 'chart') drawChart();
+            });
+        })();
+    </script>
+}

@@ -32,6 +32,10 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Format numbers, dates and currency ($) the Australian way on every request,
+// regardless of the server's own locale.
+app.UseRequestLocalization("en-AU");
+
 app.UseRouting();
 
 app.UseAuthorization();

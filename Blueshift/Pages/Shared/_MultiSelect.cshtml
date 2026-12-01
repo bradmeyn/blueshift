@@ -1,0 +1,27 @@
+@model Blueshift.Models.MultiSelectFilter
+
+@* Checkbox dropdown: tick one or more values. Ticking doesn't reload the page; Apply does. *@
+<div class="field">
+    <span id="@(Model.Name)-label">@Model.Label</span>
+    <details class="multi" data-multi>
+        <summary aria-labelledby="@(Model.Name)-label @(Model.Name)-summary">
+            <span id="@(Model.Name)-summary">@Model.Summary</span>
+        </summary>
+        <div class="multi-panel">
+            <fieldset>
+                <legend class="visually-hidden">@Model.Label</legend>
+                @foreach (var option in Model.Options)
+                {
+                    <label class="check">
+                        <input type="checkbox" name="@Model.Name" value="@option" checked="@Model.Selected.Contains(option)" />
+                        <span>@option</span>
+                    </label>
+                }
+            </fieldset>
+            <div class="multi-actions">
+                <button type="button" class="link-button" data-clear>Clear</button>
+                <button type="submit" class="apply-button">Apply</button>
+            </div>
+        </div>
+    </details>
+</div>
