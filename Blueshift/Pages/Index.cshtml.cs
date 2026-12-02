@@ -1,5 +1,5 @@
 using Blueshift.Data;
-using Blueshift.Models;
+using Blueshift.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -9,18 +9,14 @@ namespace Blueshift.Pages;
 public class IndexModel(AppDbContext context) : PageModel
 {
     // Filters, bound from the query string. Customer and product can repeat to select several:
-    // ?customer=Customer+A&product=40146&product=41136&year=2022&range=90d&view=table
+    // ?customer=Customer+A&product=40146&product=41136&year=2022&promo=exclude&view=table
     [BindProperty(SupportsGet = true, Name = "customer")] public List<string> SelectedCustomers { get; set; } = [];
     [BindProperty(SupportsGet = true, Name = "product")] public List<string> SelectedProducts { get; set; } = [];
     [BindProperty(SupportsGet = true)] public int? Year { get; set; }
-    [BindProperty(SupportsGet = true)] public string? Range { get; set; }
-    [BindProperty(SupportsGet = true)] public DateOnly? From { get; set; }
-    [BindProperty(SupportsGet = true)] public DateOnly? To { get; set; }
     [BindProperty(SupportsGet = true)] public string? View { get; set; }
 
-    // Date bounds of the selection before the date range is applied (limits for the date pickers)
-    public DateOnly? EarliestDate { get; private set; }
-    public DateOnly? LatestDate { get; private set; }
+    // Promotions: null = all sales, "exclude" = hide promotional sales, "only" = show only promotional sales
+    [BindProperty(SupportsGet = true)] public string? Promo { get; set; }
 
     // Filter options
     public List<string> CustomerOptions { get; private set; } = [];
@@ -39,9 +35,7 @@ public class IndexModel(AppDbContext context) : PageModel
     public double? AveragePrice => TotalVolume > 0 ? TotalNetSales / TotalVolume : null;
 
     public bool ShowTable => View == "table";
-    public bool IsCustomRange => Range == DateRange.Custom;
-    public bool HasFilters =>
-        SelectedCustomers.Count > 0 || SelectedProducts.Count > 0 || Year is not null || Range is not null;
+    public bool HasFilters => SelectedCustomers.Count > 0 || SelectedProducts.Count > 0 || Year is not null || Promo is not null;
 
     public async Task OnGetAsync()
     {
@@ -60,21 +54,13 @@ public class IndexModel(AppDbContext context) : PageModel
         if (SelectedProducts.Count > 0) query = query.Where(s => SelectedProducts.Contains(s.Product));
         if (Year is not null) query = query.Where(s => s.Date.Year == Year);
 
-        // Date range: presets count back from the latest sale in the selection so far.
-        EarliestDate = await query.MinAsync(s => (DateOnly?)s.Date);
-        LatestDate = await query.MaxAsync(s => (DateOnly?)s.Date);
-
-        if (LatestDate is { } latest)
+        // Promotions are flagged per sale at import time (see PromoDetector), so this is a plain WHERE.
+        query = Promo switch
         {
-            var (from, to) = DateRange.Resolve(Range, latest, From, To);
-
-            // Show the dates actually used, so the custom pickers are filled in after choosing a preset.
-            From = from ?? (IsCustomRange ? EarliestDate : null);
-            To = to ?? (IsCustomRange ? LatestDate : null);
-
-            if (From is { } f) query = query.Where(s => s.Date >= f);
-            if (To is { } t) query = query.Where(s => s.Date <= t);
-        }
+            "exclude" => query.Where(s => !s.IsPromo),
+            "only" => query.Where(s => s.IsPromo),
+            _ => query,
+        };
 
         Days = await query
             .GroupBy(s => s.Date)

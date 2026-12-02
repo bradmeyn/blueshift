@@ -9,6 +9,7 @@
   --rule-strong: #b9c6d2;
   --series: #1f78c8;
   --series-fill: rgba(31, 120, 200, 0.10);
+  --series-hover: #135a9a;
   --accent: #1f78c8;
   --masthead: #13293d;
   --masthead-ink: #ffffff;
@@ -31,6 +32,7 @@
     --rule-strong: #3a5063;
     --series: #4a9be0;
     --series-fill: rgba(74, 155, 224, 0.14);
+    --series-hover: #7ab8ec;
     --accent: #4a9be0;
     --masthead: #0a141d;
     --masthead-ink: #e6edf3;
@@ -148,7 +150,6 @@ main.shell { padding-block: 2rem 3rem; }
 .field select:hover { border-color: var(--muted); }
 
 .field select,
-.field input[type="date"],
 .multi summary {
   height: 2.5rem;
 }
@@ -266,24 +267,6 @@ main.shell { padding-block: 2rem 3rem; }
   white-space: nowrap;
 }
 
-.field input[type="date"] {
-  padding: 0 0.6rem;
-  font: 400 1rem var(--font-body);
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
-  border-radius: 6px;
-}
-
-.field input[type="date"]:hover { border-color: var(--muted); }
-
-.range-note {
-  flex-basis: 100%;
-  margin: -0.25rem 0 0;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
 .clear {
   padding: 0.5rem 0;
   font-size: 0.95rem;
@@ -375,52 +358,6 @@ main.shell { padding-block: 2rem 3rem; }
 .chart-wrap {
   position: relative;
   height: 420px;
-}
-
-/* ---------- Chart tooltip ---------- */
-.chart-tooltip {
-  position: absolute;
-  z-index: 1;
-  min-width: 15rem;
-  padding: 0.75rem 1rem;
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius);
-  box-shadow: 0 6px 20px rgba(19, 41, 61, 0.12);
-  pointer-events: none;
-}
-
-.tooltip-date {
-  margin: 0 0 0.5rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--rule);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.chart-tooltip dl {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0;
-}
-
-.chart-tooltip dl > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1.5rem;
-}
-
-.chart-tooltip dt {
-  color: var(--muted);
-}
-
-.chart-tooltip dd {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.05rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .empty {

@@ -1,4 +1,4 @@
-namespace Blueshift.Models;
+namespace Blueshift.ViewModels;
 
 /// <summary>Everything the checkbox dropdown partial (_MultiSelect.cshtml) needs to render one filter.</summary>
 /// <param name="Name">Query string key, e.g. "customer" (repeated once per ticked box).</param>
