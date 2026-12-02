@@ -1,6 +1,7 @@
 using System.Globalization;
 using CsvHelper;
 using Blueshift.Models;
+using Blueshift.Promotions;
 
 namespace Blueshift.Data;
 
@@ -28,6 +29,10 @@ public static class SalesImporter
                 NetSales = row.NetSales,
             })
             .ToList();
+
+        // Work out which sales were promotions once, at import, and store the result (Sale.IsPromo),
+        // so the page can filter with a simple WHERE instead of recalculating on every request.
+        PromoDetector.FlagPromotions(sales);
 
         // Save new data
         db.Sales.AddRange(sales);
