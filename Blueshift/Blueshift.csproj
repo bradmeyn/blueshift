@@ -11,4 +11,9 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Lets the test project call internal helpers such as PromoDetector.Percentile. -->
+    <InternalsVisibleTo Include="Blueshift.Tests" />
+  </ItemGroup>
+
 </Project>

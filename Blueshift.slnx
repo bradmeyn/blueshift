@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Blueshift.Tests/Blueshift.Tests.csproj" />
+  <Project Path="Blueshift/Blueshift.csproj" />
+</Solution>
